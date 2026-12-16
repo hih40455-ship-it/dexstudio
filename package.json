@@ -1,0 +1,8 @@
+{
+  "name": "dexstudio-server",
+  "version": "0.1.0",
+  "description": "Servidor do DexStudio: login com Roblox, avatar e busca na Creator Store",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
