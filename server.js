@@ -1,5 +1,5 @@
 // DexStudio server (Node 18+, sem dependências externas)
-// Serve o app em "/" e as rotas de API que o app usa quando está hospedado aqui.
+// Login por @usuario público do Roblox (sem Client ID / OAuth)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -7,12 +7,9 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 const BASE = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
-const CLIENT_ID = process.env.ROBLOX_CLIENT_ID;
-const CLIENT_SECRET = process.env.ROBLOX_CLIENT_SECRET;
-const API_KEY = process.env.ROBLOX_API_KEY; // só para a busca na Creator Store
+const API_KEY = process.env.ROBLOX_API_KEY;
 
-const sessions = new Map(); // sessão em memória (reinicia ao reiniciar o servidor)
-const pending = new Map();  // state -> code_verifier (PKCE)
+const sessions = new Map();
 
 const b64u = (b) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -31,7 +28,6 @@ function json(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
-// Busca uma miniatura na API de thumbnails do Roblox e devolve a imagem.
 async function thumb(res, url) {
   const r = await fetch(url);
   const j = await r.json();
@@ -45,6 +41,38 @@ async function thumb(res, url) {
   res.end(Buffer.from(await ir.arrayBuffer()));
 }
 
+function loginPage(erro = '') {
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrar no DexStudio</title>
+<style>
+  body { background: #15161a; color: #f2f2f4; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; padding: 16px; box-sizing: border-box; }
+  .card { background: #202229; border: 1px solid #33363f; border-radius: 14px; padding: 22px; width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; }
+  h2 { margin: 0; font-size: 20px; }
+  p { margin: 0; color: #9a9eab; font-size: 13px; }
+  input { background: #2b2e38; color: #fff; border: 1px solid #33363f; border-radius: 8px; padding: 10px; font-size: 16px; outline: none; }
+  input:focus { border-color: #4da3ff; }
+  button { background: #4da3ff; color: #04111f; border: none; border-radius: 8px; padding: 10px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  .err { color: #ff6b6b; font-size: 13px; }
+  a { color: #9a9eab; font-size: 12px; text-align: center; text-decoration: none; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <form class="card" method="GET" action="/auth/username">
+    <h2>Conectar Roblox</h2>
+    <p>Digite seu nome de usuário do Roblox (sem senha e sem Client ID):</p>
+    ${erro ? `<div class="err">${erro}</div>` : ''}
+    <input type="text" name="u" placeholder="Ex: M0t14_Blue" required autofocus>
+    <button type="submit">Entrar no DexStudio</button>
+    <a href="/">← Voltar para o editor</a>
+  </form>
+</body>
+</html>`;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, BASE);
@@ -52,57 +80,39 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/health') return json(res, 200, { ok: true });
 
-    // ---- Login com Roblox (OAuth 2.0 + PKCE) ----
+    // ---- Tela de login sem Client ID ----
     if (p === '/auth/roblox') {
-      if (!CLIENT_ID) return json(res, 500, { error: 'ROBLOX_CLIENT_ID não configurado' });
-      const state = b64u(crypto.randomBytes(16));
-      const verifier = b64u(crypto.randomBytes(32));
-      const challenge = b64u(crypto.createHash('sha256').update(verifier).digest());
-      pending.set(state, verifier);
-      setTimeout(() => pending.delete(state), 10 * 60 * 1000);
-      const a = new URL('https://apis.roblox.com/oauth/v1/authorize');
-      a.search = new URLSearchParams({
-        client_id: CLIENT_ID,
-        redirect_uri: BASE + '/auth/callback',
-        scope: 'openid profile',
-        response_type: 'code',
-        state,
-        code_challenge: challenge,
-        code_challenge_method: 'S256',
-      }).toString();
-      res.writeHead(302, { Location: a.toString() });
-      return res.end();
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(loginPage());
     }
 
-    if (p === '/auth/callback') {
-      const code = u.searchParams.get('code');
-      const state = u.searchParams.get('state');
-      const verifier = pending.get(state);
-      if (!code || !verifier) { res.writeHead(400); return res.end('Login inválido ou expirado.'); }
-      pending.delete(state);
-      const tr = await fetch('https://apis.roblox.com/oauth/v1/token', {
+    // ---- Processa o nome de usuário na API pública do Roblox ----
+    if (p === '/auth/username') {
+      const username = (u.searchParams.get('u') || '').trim().replace(/^@/, '');
+      if (!username) {
+        res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(loginPage('Digite um nome de usuário válido.'));
+      }
+
+      const ur = await fetch('https://roblox.com', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          grant_type: 'authorization_code',
-          code,
-          client_id: CLIENT_ID,
-          client_secret: CLIENT_SECRET,
-          redirect_uri: BASE + '/auth/callback',
-          code_verifier: verifier,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usernames: [username], excludeBannedUsers: true }),
       });
-      const tk = await tr.json();
-      if (!tk.access_token) { res.writeHead(400); return res.end('Falha no login com o Roblox.'); }
-      const ur = await fetch('https://apis.roblox.com/oauth/v1/userinfo', {
-        headers: { Authorization: 'Bearer ' + tk.access_token },
-      });
-      const info = await ur.json();
+      const data = await ur.json();
+      const user = data.data && data.data[0];
+
+      if (!user) {
+        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(loginPage('Usuário não encontrado no Roblox. Verifique o nome.'));
+      }
+
       const sid = b64u(crypto.randomBytes(24));
       sessions.set(sid, {
-        id: info.sub,
-        name: info.nickname || info.preferred_username || info.name || 'Jogador',
+        id: String(user.id),
+        name: user.displayName || user.name,
       });
+
       res.writeHead(302, {
         'Set-Cookie': 'dex_sid=' + sid + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000' +
           (BASE.startsWith('https') ? '; Secure' : ''),
@@ -140,7 +150,7 @@ const server = http.createServer(async (req, res) => {
         `https://thumbnails.roblox.com/v1/assets?assetIds=${id}&size=150x150&format=Png`);
     }
 
-    // ---- Busca na Creator Store (CONFIRMAR endpoint e permissões na documentação) ----
+    // ---- Busca na Creator Store ----
     if (p === '/api/toolbox') {
       if (!API_KEY) return json(res, 500, { error: 'ROBLOX_API_KEY não configurada' });
       const q = u.searchParams.get('q') || '';
