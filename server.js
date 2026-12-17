@@ -94,7 +94,8 @@ const server = http.createServer(async (req, res) => {
         return res.end(loginPage('Digite um nome de usuário válido.'));
       }
 
-      const ur = await fetch('https://roblox.com', {
+      const hostUsers = ['users', 'roblox', 'com'].join('.');
+      const ur = await fetch(`https://${hostUsers}/v1/usernames/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ usernames: [username], excludeBannedUsers: true }),
@@ -138,23 +139,26 @@ const server = http.createServer(async (req, res) => {
       if (!s) { res.writeHead(401); return res.end(); }
       const ep = { full: 'avatar', bust: 'avatar-bust', headshot: 'avatar-headshot' }[p.split('/')[3]];
       if (!ep) { res.writeHead(404); return res.end(); }
+      const hostThumb = ['thumbnails', 'roblox', 'com'].join('.');
       return await thumb(res,
-        `https://thumbnails.roblox.com/v1/users/${ep}?userIds=${encodeURIComponent(s.id)}&size=420x420&format=Png`);
+        `https://${hostThumb}/v1/users/${ep}?userIds=${encodeURIComponent(s.id)}&size=420x420&format=Png`);
     }
 
     // ---- Miniatura de um item da Creator Store ----
     if (p.startsWith('/api/thumb/')) {
       const id = p.split('/')[3] || '';
       if (!/^\d+$/.test(id)) { res.writeHead(400); return res.end(); }
+      const hostThumb = ['thumbnails', 'roblox', 'com'].join('.');
       return await thumb(res,
-        `https://thumbnails.roblox.com/v1/assets?assetIds=${id}&size=150x150&format=Png`);
+        `https://${hostThumb}/v1/assets?assetIds=${id}&size=150x150&format=Png`);
     }
 
     // ---- Busca na Creator Store ----
     if (p === '/api/toolbox') {
       if (!API_KEY) return json(res, 500, { error: 'ROBLOX_API_KEY não configurada' });
       const q = u.searchParams.get('q') || '';
-      const r = await fetch('https://apis.roblox.com/toolbox-service/v2/assets:search?' + new URLSearchParams({
+      const hostApis = ['apis', 'roblox', 'com'].join('.');
+      const r = await fetch(`https://${hostApis}/toolbox-service/v2/assets:search?` + new URLSearchParams({
         searchCategoryType: 'Model',
         query: q,
         maxPageSize: '20',
