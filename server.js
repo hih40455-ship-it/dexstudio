@@ -1,5 +1,5 @@
 // DexStudio server (Node 18+, sem dependências externas)
-// Login por @usuario público do Roblox (sem Client ID / OAuth)
+// Login por @usuario público + Creator Store pública (sem Client ID / API Key)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -7,9 +7,9 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 const BASE = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
-const API_KEY = process.env.ROBLOX_API_KEY;
 
 const sessions = new Map();
+const publishedGames = new Map(); // Armazena jogos publicados no DexStudio
 
 const b64u = (b) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -26,6 +26,16 @@ const session = (req) => sessions.get(cookies(req).dex_sid) || null;
 function json(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(obj));
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (chunk) => { data += chunk; });
+    req.on('end', () => {
+      try { resolve(JSON.parse(data || '{}')); } catch { resolve({}); }
+    });
+  });
 }
 
 async function thumb(res, url) {
@@ -63,7 +73,7 @@ function loginPage(erro = '') {
 <body>
   <form class="card" method="GET" action="/auth/username">
     <h2>Conectar Roblox</h2>
-    <p>Digite seu nome de usuário do Roblox (sem senha e sem Client ID):</p>
+    <p>Digite seu nome de usuário do Roblox:</p>
     ${erro ? `<div class="err">${erro}</div>` : ''}
     <input type="text" name="u" placeholder="Ex: M0t14_Blue" required autofocus>
     <button type="submit">Entrar no DexStudio</button>
@@ -80,13 +90,12 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/health') return json(res, 200, { ok: true });
 
-    // ---- Tela de login sem Client ID ----
+    // ---- Tela de login ----
     if (p === '/auth/roblox') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(loginPage());
     }
 
-    // ---- Processa o nome de usuário na API pública do Roblox ----
     if (p === '/auth/username') {
       const username = (u.searchParams.get('u') || '').trim().replace(/^@/, '');
       if (!username) {
@@ -105,7 +114,7 @@ const server = http.createServer(async (req, res) => {
 
       if (!user) {
         res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
-        return res.end(loginPage('Usuário não encontrado no Roblox. Verifique o nome.'));
+        return res.end(loginPage('Usuário não encontrado no Roblox.'));
       }
 
       const sid = b64u(crypto.randomBytes(24));
@@ -133,7 +142,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, s ? { id: s.id, name: s.name } : { anon: true });
     }
 
-    // ---- Avatar da conta conectada: /api/avatar/full | bust | headshot ----
+    // ---- Avatar da conta conectada ----
     if (p.startsWith('/api/avatar/')) {
       const s = session(req);
       if (!s) { res.writeHead(401); return res.end(); }
@@ -153,17 +162,56 @@ const server = http.createServer(async (req, res) => {
         `https://${hostThumb}/v1/assets?assetIds=${id}&size=150x150&format=Png`);
     }
 
-    // ---- Busca na Creator Store ----
+    // ---- Creator Store pública (sem necessidade de ROBLOX_API_KEY) ----
     if (p === '/api/toolbox') {
-      if (!API_KEY) return json(res, 500, { error: 'ROBLOX_API_KEY não configurada' });
-      const q = u.searchParams.get('q') || '';
+      const q = (u.searchParams.get('q') || 'house').trim();
       const hostApis = ['apis', 'roblox', 'com'].join('.');
-      const r = await fetch(`https://${hostApis}/toolbox-service/v2/assets:search?` + new URLSearchParams({
-        searchCategoryType: 'Model',
-        query: q,
-        maxPageSize: '20',
-      }), { headers: { 'x-api-key': API_KEY } });
-      return json(res, r.status, await r.json());
+      const searchUrl = `https://${hostApis}/toolbox-service/v1/marketplace/10?` + new URLSearchParams({
+        keyword: q,
+        limit: '20',
+      });
+      const r = await fetch(searchUrl);
+      const raw = await r.json();
+
+      // Normaliza a lista de itens para funcionar com qualquer estrutura esperada pelo front-end
+      const list = (raw.data || []).map((item) => {
+        const asset = item.asset || item;
+        return {
+          id: asset.id,
+          name: asset.name || 'Modelo',
+          description: asset.description || '',
+          creator: (item.creator && item.creator.name) || 'Criador',
+          asset: { id: asset.id, name: asset.name || 'Modelo' },
+        };
+      });
+
+      return json(res, 200, {
+        data: list,
+        creatorStoreAssets: list.map((x) => ({ asset: x })),
+      });
+    }
+
+    // ---- Publicar jogo no servidor DexStudio ----
+    if (p === '/api/publish' && req.method === 'POST') {
+      const s = session(req);
+      const body = await readBody(req);
+      const gameId = b64u(crypto.randomBytes(6));
+      const gameData = {
+        id: gameId,
+        title: body.title || 'Experiência sem título',
+        author: s ? s.name : 'Anônimo',
+        scene: body.scene || body,
+        createdAt: new Date().toISOString(),
+      };
+      publishedGames.set(gameId, gameData);
+      return json(res, 200, { ok: true, id: gameId, url: `${BASE}/?game=${gameId}` });
+    }
+
+    if (p.startsWith('/api/game/')) {
+      const id = p.split('/')[3];
+      const game = publishedGames.get(id);
+      if (!game) return json(res, 404, { error: 'Jogo não encontrado' });
+      return json(res, 200, game);
     }
 
     // ---- O app ----
