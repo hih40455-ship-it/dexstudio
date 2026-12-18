@@ -12,6 +12,9 @@
 <meta name="theme-color" content="#202229">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/MTLLoader.js"></script>
 <style>
 :root{--bg:#15161a;--panel:#202229;--line:#33363f;--fg:#f2f2f4;--mut:#9a9eab;--acc:#4da3ff;--btn:#2b2e38;color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 @media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#e9eaee;--panel:#fff;--line:#d3d5dc;--fg:#15161a;--mut:#5d6170;--btn:#eef0f4;color-scheme:light}}
@@ -105,6 +108,20 @@ header{overflow-x:auto;white-space:nowrap;scrollbar-width:none}header button{fle
 #props select{width:100%;box-sizing:border-box}#props input[type=range]{width:100%}
 #cons{display:none;margin:0;max-height:70px;overflow:auto;background:#0f1013;border:1px solid var(--line);border-radius:7px;padding:5px 8px;font:11px/1.4 ui-monospace,Menlo,monospace;color:#c9ccd6;white-space:pre-wrap}
 #tabs,#snip{flex-wrap:nowrap!important;overflow-x:auto}#tabs button,#snip button{flex:none}
+header{grid-row:1}#tb{grid-column:1;grid-row:2}#view{grid-column:2;grid-row:2}#pr{grid-column:3;grid-row:2}
+.viewer-only{display:none}
+body.viewer{grid-template-rows:0 minmax(0,1fr);grid-template-columns:0 minmax(0,1fr) 0}
+body.viewer header,body.viewer #tb,body.viewer #pr{display:none}
+body.viewer .viewer-only{display:block}
+body.viewer .fb[onclick^="undo"],body.viewer .fb[onclick^="redo"]{display:none}
+.play-only{display:none}
+body.playing .play-only{display:block}
+body.viewer #bstop{display:none!important}
+body.playing{grid-template-rows:0 minmax(0,1fr)}
+body.playing header{display:none}
+body.playing #ud,body.playing .fb[onclick^="centerCam"],body.playing .fb[onclick^="undo"],body.playing .fb[onclick^="redo"]{display:none}
+#jump{position:absolute;right:22px;bottom:30px;width:70px;height:70px;border-radius:50%;z-index:3;font-size:13px;font-weight:700;touch-action:none;background:#4da3ffdd;color:#04111f;border:2px solid #fff7;padding:0}
+#md input[type=range]{width:100%}
 </style>
 </head>
 <body>
@@ -117,11 +134,11 @@ header{overflow-x:auto;white-space:nowrap;scrollbar-width:none}header button{fle
 <aside id="tb">
 <h4>Toolbox</h4>
 <div class="tabs"><button id="t_parts" class="on" onclick="setTab('parts')">Partes</button><button id="t_spec" onclick="setTab('spec')">Especiais</button></div>
-<input type="text" id="q" placeholder="Buscar..." oninput="renderTb()"><button onclick="storeModal()">Creator Store</button><button onclick="guiModal()">Interface (botões)</button>
+<input type="text" id="q" placeholder="Buscar..." oninput="renderTb()"><button onclick="storeModal()">Creator Store</button><button onclick="guiModal()">Interface (botões)</button><button onclick="importModel()">Modelo 3D (.glb/.obj)</button><button onclick="worldModal()">Mundo (hora, gravidade)</button>
 <div id="grid"></div>
 <small>Toolbox do DexStudio. A busca na Creator Store precisa do servidor.</small>
 </aside>
-<main id="view"><div id="st">Toque num objeto para selecionar. Arraste para girar a câmera; dois dedos para zoom.</div><div id="hud"></div><div id="info"></div><button class="fb" style="left:10px" onclick="undo()" title="Desfazer">↶</button><button class="fb" style="left:54px" onclick="redo()" title="Refazer">↷</button><div id="joy" title="Mover a câmera"><div id="knob"></div></div><div id="ud"><button id="bu" title="Subir">▲</button><button id="bd" title="Descer">▼</button></div><button class="fb" style="right:10px" onclick="fs()" title="Tela cheia">⛶</button><button class="fb" style="right:54px" onclick="centerCam()" title="Centralizar câmera">⌖</button><div id="ed"><div class="bar" id="tabs"></div><div class="bar"><input type="text" id="sn" style="width:120px"><select id="sty"><option>Script</option><option>LocalScript</option><option>ModuleScript</option></select><button onclick="attach()">Anexar ao objeto</button><button onclick="checkCode()">Verificar</button><button onclick="copyCode()">Copiar</button><button class="del" onclick="delScript()">Apagar</button><button onclick="closeEd()">Fechar</button></div><div class="bar" id="snip"></div><div id="cw"><pre id="hp" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea></div><pre id="cons"></pre><small id="ainfo"></small></div></main>
+<main id="view"><div id="st">Toque num objeto para selecionar. Arraste para girar a câmera; dois dedos para zoom.</div><button class="fb viewer-only" style="left:10px" onclick="leaveViewer()">✎ Editar cópia</button><button class="fb play-only" id="bstop" style="right:54px" onclick="togglePlay()">■ Parar</button><button id="jump" class="play-only">Pular</button><div id="hud"></div><div id="info"></div><button class="fb" style="left:10px" onclick="undo()" title="Desfazer">↶</button><button class="fb" style="left:54px" onclick="redo()" title="Refazer">↷</button><div id="joy" title="Mover a câmera"><div id="knob"></div></div><div id="ud"><button id="bu" title="Subir">▲</button><button id="bd" title="Descer">▼</button></div><button class="fb" style="right:10px" onclick="fs()" title="Tela cheia">⛶</button><button class="fb" style="right:54px" onclick="centerCam()" title="Centralizar câmera">⌖</button><div id="ed"><div class="bar" id="tabs"></div><div class="bar"><input type="text" id="sn" style="width:120px"><select id="sty"><option>Script</option><option>LocalScript</option><option>ModuleScript</option></select><button onclick="attach()">Anexar ao objeto</button><button onclick="checkCode()">Verificar</button><button onclick="copyCode()">Copiar</button><button class="del" onclick="delScript()">Apagar</button><button onclick="closeEd()">Fechar</button></div><div class="bar" id="snip"></div><div id="cw"><pre id="hp" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea></div><pre id="cons"></pre><small id="ainfo"></small></div></main>
 <aside id="pr">
 <h4>Explorer</h4><div id="exp"></div>
 <h4>Propriedades</h4>
@@ -140,7 +157,7 @@ view.appendChild(renderer.domElement);
 const cv=renderer.domElement;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x2a2d36);
 const cam=new THREE.PerspectiveCamera(55,1,0.1,200);
-scene.add(new THREE.HemisphereLight(0xffffff,0x444455,0.9));
+const hemi=new THREE.HemisphereLight(0xffffff,0x444455,0.9);scene.add(hemi);
 const dl=new THREE.DirectionalLight(0xffffff,0.8);dl.position.set(5,10,6);scene.add(dl);
 scene.add(new THREE.GridHelper(20,20,0x666b7a,0x3d414d));
 let th=0.8,ph=1.1,rad=9;
@@ -153,7 +170,7 @@ new ResizeObserver(resize).observe(view);
 
 const items=[];let sel=null,helper=null,mode='move',tab='parts',cnt={};
 function wedgeGeo(){const s=new THREE.Shape();s.moveTo(0,0);s.lineTo(1,0);s.lineTo(0,1);s.lineTo(0,0);const g=new THREE.ExtrudeGeometry(s,{depth:1,bevelEnabled:false});g.translate(-0.5,-0.5,-0.5);return g}
-const geos={block:()=>new THREE.BoxGeometry(1,1,1),sphere:()=>new THREE.SphereGeometry(0.5,24,16),cyl:()=>new THREE.CylinderGeometry(0.5,0.5,1,24),cone:()=>new THREE.ConeGeometry(0.5,1,24),wedge:wedgeGeo,light:()=>new THREE.SphereGeometry(0.5,16,12),seat:()=>new THREE.BoxGeometry(1,1,1),truss:()=>new THREE.BoxGeometry(1,1,1),text:()=>new THREE.BoxGeometry(1,1,1)};
+const geos={block:()=>new THREE.BoxGeometry(1,1,1),sphere:()=>new THREE.SphereGeometry(0.5,24,16),cyl:()=>new THREE.CylinderGeometry(0.5,0.5,1,24),cone:()=>new THREE.ConeGeometry(0.5,1,24),wedge:wedgeGeo,light:()=>new THREE.SphereGeometry(0.5,16,12),seat:()=>new THREE.BoxGeometry(1,1,1),truss:()=>new THREE.BoxGeometry(1,1,1),text:()=>new THREE.BoxGeometry(1,1,1),model:()=>new THREE.BoxGeometry(1,1,1),asset:()=>new THREE.BoxGeometry(1,1,1)};
 const parts=[{k:'block',n:'Bloco',i:'■'},{k:'sphere',n:'Esfera',i:'●'},{k:'cyl',n:'Cilindro',i:'⬬'},{k:'wedge',n:'Cunha',i:'◢'},{k:'cone',n:'Cone',i:'▲'}];
 const spec=[{k:'block',n:'Spawn',i:'⚑',s:[4,0.2,4],c:'#3aa655',x:0,z:0},{k:'block',n:'Chão',i:'▭',s:[20,0.4,20],c:'#5a9a5a',x:0,z:0,y:-0.2},{k:'block',n:'Parede',i:'▮',s:[4,3,0.3],c:'#b7b9c2'},{k:'wedge',n:'Rampa',i:'◿',s:[3,1.5,3],c:'#c9a36b'},{k:'light',n:'Luz',i:'💡',s:[0.6,0.6,0.6],c:'#ffe9a8',y:3,pr:{mat:'Neon',co:false}},{k:'seat',n:'Assento',i:'🪑',s:[2,0.4,2],c:'#3d6fd9'},{k:'truss',n:'Escada',i:'🪜',s:[2,6,2],c:'#9aa0ab'},{k:'text',n:'Texto',i:'🔤',s:[4,2,0.2],c:'#222833',y:2,pr:{tx:'Olá!'}}];
 function nameFor(n){cnt[n]=(cnt[n]||0)+1;return n+cnt[n]}
@@ -222,7 +239,7 @@ cv.addEventListener('pointerup',e=>{
   if(ptrs.size===1&&moved<6){
     const r=cv.getBoundingClientRect();
     ray.setFromCamera({x:((e.clientX-r.left)/r.width)*2-1,y:-((e.clientY-r.top)/r.height)*2+1},cam);
-    const hit=ray.intersectObjects(items,false)[0];
+    const hit=ray.intersectObjects(items.filter(m=>!m.userData.x.lk),false)[0];
     if(!playing)select(hit?hit.object:null);
   }
   ptrs.delete(e.pointerId);
@@ -318,16 +335,17 @@ function modal(title,build,btns){
   (btns||[]).concat([['Fechar',null]]).forEach(x=>{const b=document.createElement('button');b.textContent=x[0];b.onclick=()=>{if(x[1]&&x[1]()===false)return;mdEl.style.display='none'};mbtn.appendChild(b)});
   mdEl.style.display='flex';
 }
-function snapshot(){return {v:1,meta:meta,g:guis,o:items.map(m=>({k:m.userData.k,n:m.userData.name,f:m.userData.folder||null,x:m.userData.x,c:'#'+m.material.color.getHexString(),p:m.position.toArray(),r:[m.rotation.x,m.rotation.y,m.rotation.z],s:m.scale.toArray()})),s:scripts,f:folders}}
+function snapshot(){return {v:1,meta:meta,g:guis,w:world,md:usedMods(),o:items.map(m=>({k:m.userData.k,n:m.userData.name,f:m.userData.folder||null,x:m.userData.x,c:'#'+m.material.color.getHexString(),p:m.position.toArray(),r:[m.rotation.x,m.rotation.y,m.rotation.z],s:m.scale.toArray()})),s:scripts,f:folders}}
 function restore(J){
+  if(!Array.isArray(J)){for(const k in modelStore)delete modelStore[k];Object.assign(modelStore,sanitizeMods(J.md))}
   const O=Array.isArray(J)?J:(J.o||[]);
   if(!O.every(o=>geos[o.k]))throw new Error('formato');
   select(null);items.forEach(m=>scene.remove(m));items.length=0;
   O.forEach(o=>{const m=make(o.k,o.c,o.p,o.r,o.s,o.n,o.x);m.userData.folder=o.f||null});
-  scripts.length=0;folders.length=0;(J.s||[]).forEach(x=>scripts.push(x));(J.f||[]).forEach(x=>folders.push(x));meta=J.meta||{};guis.length=0;(J.g||[]).forEach(x=>guis.push(x));
+  scripts.length=0;folders.length=0;(J.s||[]).forEach(x=>scripts.push(x));(J.f||[]).forEach(x=>folders.push(x));meta=J.meta||{};guis.length=0;(J.g||[]).forEach(x=>guis.push(x));Object.assign(world,WDEF,cleanWorld(J.w));applyWorld();
   cs=null;closeEd();refreshExp();
 }
-function newProject(){modal('Novo projeto',b=>b.appendChild(para('Isso apaga tudo o que está na cena atual. Salve antes se quiser guardar.')),[['Sim, apagar tudo',()=>{select(null);items.forEach(m=>scene.remove(m));items.length=0;scripts.length=0;folders.length=0;cs=null;cnt={};meta={};guis.length=0;currentId=null;closeEd();refreshExp();st.textContent='Projeto novo.'}]])}
+function newProject(){modal('Novo projeto',b=>b.appendChild(para('Isso apaga tudo o que está na cena atual. Salve antes se quiser guardar.')),[['Sim, apagar tudo',()=>{select(null);items.forEach(m=>scene.remove(m));items.length=0;scripts.length=0;folders.length=0;cs=null;cnt={};meta={};guis.length=0;Object.assign(world,WDEF);applyWorld();currentId=null;closeEd();refreshExp();st.textContent='Projeto novo.'}]])}
 function exportScene(){
   let ta;
   modal('Exportar cena',b=>{b.appendChild(para('Copie este texto e guarde onde quiser. Depois você pode colar em Importar cena.'));ta=document.createElement('textarea');ta.readOnly=true;ta.value=JSON.stringify(snapshot());b.appendChild(ta)},[['Copiar',()=>{ta.select();try{document.execCommand('copy')}catch(e){}st.textContent='Cena copiada.';return false}]]);
@@ -345,10 +363,13 @@ function accountModal(){
     else{b.appendChild(para('Crie um perfil local para personalizar o DexStudio. Não é pedida senha nem chave de API.'));const i=document.createElement('input');i.type='text';i.id='pnome';i.placeholder='Seu apelido';b.appendChild(i)}
     b.appendChild(para(apiOK?'Roblox: entre com a sua conta para usar o avatar real no Play e buscar itens na Creator Store.':'Roblox: login, avatar real e Creator Store só funcionam quando o DexStudio roda no seu próprio servidor (veja o README do projeto).'));
     const x=document.createElement('button');if(apiOK){x.textContent=me?'Conectado como '+me.name+' (sair)':'Entrar com Roblox';x.onclick=()=>{location.href=me?'/auth/logout':'/auth/roblox'}}else{x.textContent='Conectar ao Roblox (precisa de servidor)';x.disabled=true;x.style.opacity='.5'}b.appendChild(x);
+    if(apiOK){const ui=mk('input',{type:'text',placeholder:'Nome de usuário do Roblox',maxLength:20});const ub=mk('button');ub.textContent='Usar avatar deste usuário';const um=para('Sem login: só busca o perfil público (nome e avatar).');
+      ub.onclick=()=>{um.textContent='Buscando...';fetch('/api/lookup?name='+encodeURIComponent(ui.value.trim())).then(r=>r.json()).then(j=>{if(j&&j.id){me=j;greet();um.textContent='Perfil: '+j.name+'. Seu avatar aparece no Play.'}else um.textContent=(j&&j.error)||'Usuário não encontrado.'}).catch(()=>{um.textContent='Erro ao buscar.'})};
+      [ui,ub,um].forEach(e=>b.appendChild(e))}
   },pf?[['Sair do perfil',()=>{try{localStorage.removeItem('dexstudio_perfil')}catch(e){}greet()}]]:[['Criar perfil',()=>{const v=document.getElementById('pnome').value.trim();if(!v)return false;try{localStorage.setItem('dexstudio_perfil',JSON.stringify({nome:v.slice(0,20)}))}catch(e){}greet()}]]);
 }
 let meta={};
-function resetScene(){if(playing)togglePlay();select(null);items.forEach(m=>scene.remove(m));items.length=0;scripts.length=0;folders.length=0;cs=null;cnt={};meta={};guis.length=0;currentId=null;closeEd();tgt.set(0,0.5,0);select(make('block','#4da3ff',[0,0.5,0],null,null,nameFor('Bloco')))}
+function resetScene(){if(playing)togglePlay();select(null);items.forEach(m=>scene.remove(m));items.length=0;scripts.length=0;folders.length=0;cs=null;cnt={};meta={};guis.length=0;Object.assign(world,WDEF);applyWorld();currentId=null;closeEd();tgt.set(0,0.5,0);select(make('block','#4da3ff',[0,0.5,0],null,null,nameFor('Bloco')))}
 function exitProject(){modal('Sair do projeto',b=>b.appendChild(para('Deseja salvar antes de sair? O que não for salvo será perdido.')),[['Salvar e sair',()=>save(()=>{resetScene();showHome()})],['Sair sem salvar',()=>{resetScene();showHome()}]])}
 function publishModal(){
   let nm,ds,ge,pv,img=meta.img||null;
@@ -360,9 +381,9 @@ function publishModal(){
     pv=document.createElement('img');pv.alt='Imagem do jogo';pv.style.cssText='width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--btn)';if(img)pv.src=img;
     const im=document.createElement('input');im.type='file';im.accept='image/*';
     im.onchange=()=>{const f=im.files[0];if(!f)return;const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d'),s=Math.min(i.width,i.height);x.drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,256,256);img=c.toDataURL('image/jpeg',0.8);pv.src=img;URL.revokeObjectURL(u)};i.src=u};
-    [lab('Nome'),nm,lab('Imagem de capa'),pv,im,lab('Descrição'),ds,lab('Gênero'),ge,para('Publicar de verdade, para outras pessoas jogarem, precisa de um servidor e ainda não existe. Por enquanto estes detalhes ficam salvos junto com o projeto.')].forEach(e=>b.appendChild(e));
-  },[['Salvar detalhes',()=>{meta={nome:nm.value.trim(),desc:ds.value.trim(),genero:ge.value,img:img};const r=save();st.textContent='Detalhes salvos no projeto.';return r}],['Publicar (em breve)',()=>false]]);
-  const pb=mbtn.children[1];pb.disabled=true;pb.style.opacity='.5';
+    [lab('Nome'),nm,lab('Imagem de capa'),pv,im,lab('Descrição'),ds,lab('Gênero'),ge,para('Publicar cria um link: quem abrir joga o seu mundo no modo Play. Não existe lista pública, só quem receber o link. Precisa do servidor do DexStudio.')].forEach(e=>b.appendChild(e));
+  },[['Salvar detalhes',()=>{meta={nome:nm.value.trim(),desc:ds.value.trim(),genero:ge.value,img:img};const r=save();st.textContent='Detalhes salvos no projeto.';return r}],['Publicar',()=>{meta={nome:nm.value.trim(),desc:ds.value.trim(),genero:ge.value,img:img};publishGame();return false}]]);
+  if(!apiOK){const pb=mbtn.children[1];pb.disabled=true;pb.style.opacity='.5';pb.textContent='Publicar (precisa do servidor)'}
 }
 function installModal(){
   const ua=navigator.userAgent||'',ios=/iPhone|iPad|iPod/i.test(ua);
@@ -398,10 +419,16 @@ function drawText(m){
 function initKind(m){
   const u=m.userData,x=u.x;
   if(!MT[x.mat])x.mat='Plastic';
-  x.tr=Math.min(1,Math.max(0,Number(x.tr)||0));x.an=x.an!==false;x.co=x.co!==false;x.tx=String(x.tx||'').slice(0,60);
+  x.tr=Math.min(1,Math.max(0,Number(x.tr)||0));x.an=x.an!==false;x.co=x.co!==false;x.lk=!!x.lk;x.tx=String(x.tx||'').slice(0,60);
   if(u.k==='light'&&!u.pl){u.pl=new THREE.PointLight(m.material.color,1,16);m.add(u.pl)}
   if(u.k==='text'&&!u.tp){const pn=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({transparent:true}));pn.position.z=0.505;m.add(pn);u.tp=pn;drawText(m)}
   applyMat(m);
+  if(u.k==='model'&&!u.mc){m.material.visible=false;const e=modelStore[x.mid];if(e)loadModel(m,e)}
+  if(u.k==='asset'&&!u.tp){
+    x.aid=String(x.aid||'').replace(/\D/g,'').slice(0,20);
+    const pn=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({transparent:true}));pn.position.z=0.505;m.add(pn);u.tp=pn;
+    if(apiOK&&x.aid)new THREE.TextureLoader().load('/api/thumb/'+x.aid,t=>{pn.material.map=t;pn.material.needsUpdate=true},undefined,()=>{});if(apiOK&&x.aid)startAsset(m);
+  }
 }
 // ---- painel de propriedades ----
 const propsEl=document.getElementById('props'),P={};
@@ -420,7 +447,7 @@ function buildProps(){
   P.txw=mk('div');P.tx=mk('input',{type:'text',maxLength:60});P.tx.onchange=applyProps;P.txw.appendChild(lab('Texto'));P.txw.appendChild(P.tx);
   P.grp=mk('select');P.grp.onchange=applyProps;
   const sn=mk('select');[['0.1','Livre (0,1)'],['0.25','0,25'],['0.5','0,5'],['1','1'],['2','2']].forEach(a=>{const o=mk('option');o.value=a[0];o.textContent=a[1];sn.appendChild(o)});sn.value='0.5';sn.onchange=()=>{snapStep=parseFloat(sn.value)||0.5};
-  [lab('Nome'),P.name,lab('Posição X, Y, Z'),trio('pos'),lab('Tamanho'),trio('size'),lab('Rotação (graus)'),trio('rot'),lab('Material'),P.mat,lab('Transparência'),P.tr,chk('Anchored (fixo)','an'),chk('CanCollide (sólido)','co'),P.txw,lab('Mover para'),P.grp,lab('Encaixe dos botões de mover'),sn].forEach(e=>propsEl.appendChild(e));
+  [lab('Nome'),P.name,lab('Posição X, Y, Z'),trio('pos'),lab('Tamanho'),trio('size'),lab('Rotação (graus)'),trio('rot'),lab('Material'),P.mat,lab('Transparência'),P.tr,chk('Anchored (fixo)','an'),chk('CanCollide (sólido)','co'),chk('Bloqueado (toque não seleciona)','lk'),P.txw,lab('Mover para'),P.grp,lab('Encaixe dos botões de mover'),sn].forEach(e=>propsEl.appendChild(e));
 }
 function fillProps(){
   propsEl.style.display=sel?'flex':'none';
@@ -430,7 +457,7 @@ function fillProps(){
   [sel.position.x,sel.position.y,sel.position.z].forEach((v,i)=>{P.pos[i].value=f(v)});
   [sel.scale.x,sel.scale.y,sel.scale.z].forEach((v,i)=>{P.size[i].value=f(v)});
   [sel.rotation.x,sel.rotation.y,sel.rotation.z].forEach((v,i)=>{P.rot[i].value=f(v/d)});
-  P.mat.value=x.mat;P.tr.value=x.tr;P.an.checked=x.an;P.co.checked=x.co;
+  P.mat.value=x.mat;P.tr.value=x.tr;P.an.checked=x.an;P.co.checked=x.co;P.lk.checked=!!x.lk;
   P.txw.style.display=u.k==='text'?'block':'none';P.tx.value=x.tx||'';
   P.grp.innerHTML='';[['','Workspace']].concat(folders.map(fd=>[fd.id,fd.name])).forEach(a=>{const o=mk('option');o.value=a[0];o.textContent=a[1];P.grp.appendChild(o)});P.grp.value=u.folder||'';
 }
@@ -439,7 +466,7 @@ function applyProps(){
   const n=e=>{const v=parseFloat(String(e.value).replace(',','.'));return isNaN(v)?0:v};
   const p=P.pos.map(n),s=P.size.map(e=>Math.max(0.05,n(e))),r=P.rot.map(n),k=Math.PI/180;
   sel.position.set(p[0],p[1],p[2]);sel.scale.set(s[0],s[1],s[2]);sel.rotation.set(r[0]*k,r[1]*k,r[2]*k);
-  const x=sel.userData.x;x.mat=P.mat.value;x.tr=parseFloat(P.tr.value)||0;x.an=P.an.checked;x.co=P.co.checked;
+  const x=sel.userData.x;x.mat=P.mat.value;x.tr=parseFloat(P.tr.value)||0;x.an=P.an.checked;x.co=P.co.checked;x.lk=P.lk.checked;
   if(sel.userData.k==='text'){x.tx=P.tx.value.slice(0,60);drawText(sel)}
   applyMat(sel);sel.userData.folder=P.grp.value||null;
   helper.update();commit();refreshExp();fillProps();
@@ -593,8 +620,146 @@ function projectsModal(){
   },[['+ Novo projeto',()=>{resetScene();hideHome()}]]);
 }
 
+// ---- modelos 3D (.glb / .obj) ----
+const modelStore={};
+function usedMods(){const o={};items.forEach(m=>{const k=m.userData.x&&m.userData.x.mid;if(k&&modelStore[k])o[k]=modelStore[k]});return o}
+function sanitizeMods(md){const o={};if(md&&typeof md==='object')for(const k in md){const e=md[k];if(e&&(e.t==='glb'||e.t==='obj')&&typeof e.d==='string'&&e.d.slice(0,5)==='data:'&&typeof e.n==='string')o[k]={t:e.t,d:e.d,n:e.n.slice(0,60)}}return o}
+function dataToBuf(d){const b=atob(d.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a.buffer}
+function loadModel(m,e){
+  const done=o=>{
+    const bx=new THREE.Box3().setFromObject(o),sz=bx.getSize(new THREE.Vector3()),c=bx.getCenter(new THREE.Vector3()),k=1/Math.max(sz.x,sz.y,sz.z,1e-6);
+    o.scale.multiplyScalar(k);o.position.copy(c.multiplyScalar(-k));
+    m.add(o);m.userData.mc=o;
+  };
+  try{
+    if(e.t==='glb'){if(!THREE.GLTFLoader)throw 0;new THREE.GLTFLoader().parse(dataToBuf(e.d),'',g=>done(g.scene),()=>{st.textContent='Não consegui ler este .glb.'})}
+    else{if(!THREE.OBJLoader)throw 0;done(new THREE.OBJLoader().parse(new TextDecoder().decode(dataToBuf(e.d))))}
+  }catch(err){st.textContent='Não foi possível carregar este modelo.'}
+}
+function addModel(id){
+  const rnd=()=>Math.round((Math.random()-.5)*4);
+  const m=make('model','#ffffff',[rnd(),1,rnd()],null,[2,2,2],nameFor('Modelo3D'),{mid:id});
+  popIn(m,[2,2,2]);select(m);commit();st.textContent='Modelo importado: '+modelStore[id].n;
+}
+function importModel(){
+  const fi=mk('input',{type:'file',accept:'.glb,.obj'});
+  fi.onchange=()=>{
+    const f=fi.files[0];if(!f)return;
+    if(!/\.(glb|obj)$/i.test(f.name)){st.textContent='Use arquivos .glb ou .obj.';return}
+    if(f.size>3e6){st.textContent='Arquivo grande demais (máximo 3 MB).';return}
+    const rd=new FileReader();
+    rd.onload=()=>{const id='m'+Date.now();modelStore[id]={n:f.name,t:/\.glb$/i.test(f.name)?'glb':'obj',d:rd.result};addModel(id)};
+    rd.readAsDataURL(f);
+  };
+  fi.click();
+}
+// ---- publicar (link) e modo visualizador ----
+function publishGame(){
+  if(!apiOK){st.textContent='Publicar precisa do servidor do DexStudio.';return}
+  if(!meta.nome){st.textContent='Dê um nome ao jogo antes de publicar.';return}
+  fetch('/api/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:snapshot()})})
+    .then(r=>r.json()).then(j=>{
+      if(!j.id)throw new Error(j.error||'erro');
+      const link=location.origin+'/?play='+j.id;let ta;
+      modal('Link do seu jogo',b=>{b.appendChild(para('Quem tiver este link joga o seu mundo. Não existe lista pública. Para atualizar o jogo, publique de novo (sai um link novo).'));ta=mk('textarea',{readOnly:true,value:link});b.appendChild(ta)},
+        [['Copiar link',()=>{ta.select();try{navigator.clipboard.writeText(link)}catch(e){}try{document.execCommand('copy')}catch(e){}st.textContent='Link copiado.';return false}]]);
+    }).catch(e=>{st.textContent='Não foi possível publicar: '+(e.message||'erro')});
+}
+function leaveViewer(){if(playing)togglePlay();document.body.classList.remove('viewer')}
+
+// ---- mundo ----
+const WDEF={hour:14,grav:196.2,speed:16,jump:50};
+const world=Object.assign({},WDEF);
+function cleanWorld(w){const o={};if(w&&typeof w==='object'){const n=(v,a,b,d)=>{v=Number(v);return isFinite(v)?Math.min(b,Math.max(a,v)):d};o.hour=n(w.hour,0,23.5,14);o.grav=n(w.grav,20,500,196.2);o.speed=n(w.speed,2,60,16);o.jump=n(w.jump,10,200,50)}return o}
+function applyWorld(){
+  const day=Math.max(0,Math.sin((world.hour-6)/12*Math.PI)),k=0.25+0.75*day;
+  hemi.intensity=0.9*k;dl.intensity=0.8*k;
+  scene.background.setRGB(0.04+0.19*day,0.06+0.20*day,0.12+0.22*day);
+}
+function worldModal(){
+  modal('Mundo',b=>{
+    b.appendChild(para('Estes valores valem no Play e vão no arquivo do Roblox (hora do dia, gravidade, velocidade e pulo).'));
+    const row=(label,key,min,max,step)=>{
+      const w=mk('div'),l=mk('small'),r=mk('input',{type:'range',min:min,max:max,step:step,value:world[key]});
+      l.textContent=label+': '+world[key];
+      r.oninput=()=>{world[key]=parseFloat(r.value);l.textContent=label+': '+world[key];applyWorld()};
+      w.appendChild(l);w.appendChild(r);b.appendChild(w);
+    };
+    row('Hora do dia','hour',0,23.5,0.5);row('Gravidade','grav',50,400,1);row('Velocidade de andar','speed',4,40,1);row('Força do pulo','jump',20,120,1);
+  },[['Voltar ao padrão',()=>{Object.assign(world,WDEF);applyWorld()}]]);
+}
+function worldXml(R){
+  const hh=Math.floor(world.hour),mm=Math.round((world.hour-hh)*60),tod=(hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm+':00';
+  return '<Item class="Lighting" referent="'+R()+'"><Properties><string name="Name">Lighting</string><string name="TimeOfDay">'+tod+'</string></Properties></Item><Item class="StarterPlayer" referent="'+R()+'"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">'+world.speed+'</float><float name="CharacterJumpPower">'+world.jump+'</float><bool name="CharacterUseJumpPower">true</bool></Properties></Item>';
+}
+// ---- personagem 3D (estilo blocos) ----
+const BC={1:'#F2F3F3',5:'#D7C59A',18:'#CC8E69',21:'#C4281C',23:'#0D69AC',24:'#F5CD30',26:'#1B2A35',28:'#287F47',37:'#4B974B',38:'#A05F35',45:'#B4D2E4',101:'#DA867A',102:'#6E99CA',104:'#6B327C',105:'#E29B40',106:'#DA8541',119:'#A4BD47',125:'#EAB892',135:'#74869D',141:'#27462D',151:'#789082',153:'#957977',192:'#694028',194:'#A3A2A5',199:'#635F62',208:'#E5E4DF',217:'#7C5C46',226:'#FDEA8D',1001:'#F8F8F8',1002:'#CDCDCD',1003:'#111111',1004:'#FF0000',1005:'#FFAF00',1006:'#B480FF',1007:'#A34B4B',1008:'#C1BE42',1009:'#FFFF00',1010:'#0000FF',1011:'#002060',1012:'#2154B9',1013:'#04AFEC',1014:'#AA5500',1015:'#AA00AA',1016:'#FF66CC',1017:'#FFAF00',1018:'#12EED4',1019:'#00FFFF',1020:'#00FF00',1021:'#3A7D15',1022:'#7F8E64',1023:'#8C5B9F',1024:'#AFDDFF',1025:'#FFC9C9',1026:'#B1A7FF',1027:'#9FF3E9',1028:'#CCFFCC',1029:'#FFFFCC',1030:'#FFCC99',1031:'#6225D1',1032:'#FF00BF'};
+function buildChar(){
+  const D={h:'#F5CD30',t:'#0D69AC',la:'#F5CD30',ra:'#F5CD30',ll:'#4B974B',rl:'#4B974B'};
+  const root=new THREE.Group(),body=new THREE.Group(),mats={};
+  body.scale.setScalar(0.32);root.add(body);
+  const mat=k=>{mats[k]=new THREE.MeshStandardMaterial({color:D[k],roughness:0.7});return mats[k]};
+  const box=(w,h,d,k,x,y)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(k));m.position.set(x,y,0);return m};
+  body.add(box(2,2,1,'t',0,3));
+  const head=box(1,1,1,'h',0,4.5);body.add(head);
+  [-0.22,0.22].forEach(x=>{const e=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.2,0.05),new THREE.MeshBasicMaterial({color:0x111111}));e.position.set(x,0.1,0.51);head.add(e)});
+  const limb=(k,x,y)=>{const pv=new THREE.Group();pv.position.set(x,y,0);const m=new THREE.Mesh(new THREE.BoxGeometry(1,2,1),mat(k));m.position.y=-1;pv.add(m);body.add(pv);return pv};
+  root.userData={arms:[limb('la',-1.5,4),limb('ra',1.5,4)],legs:[limb('ll',-0.5,2),limb('rl',0.5,2)],mats:mats,ph:0};
+  return root;
+}
+function animChar(mag,dt){
+  const u=pl&&pl.userData;if(!u||!u.arms)return;
+  u.ph+=dt*9*Math.min(1,mag);const a=mag>0.05?Math.sin(u.ph)*0.9:0;
+  u.arms[0].rotation.x=a;u.arms[1].rotation.x=-a;u.legs[0].rotation.x=-a;u.legs[1].rotation.x=a;
+}
+function loadAvatarColors(g){
+  fetch('/api/avatar-info').then(r=>r.json()).then(a=>{
+    const pick=k=>{const c3=a.bodyColor3s&&a.bodyColor3s[k+'Color3'];if(typeof c3==='string'&&/^#?[0-9a-f]{6}$/i.test(c3))return '#'+c3.replace('#','');const id=a.bodyColors&&a.bodyColors[k+'ColorId'];return BC[id]||null};
+    const map={h:'head',t:'torso',la:'leftArm',ra:'rightArm',ll:'leftLeg',rl:'rightLeg'};
+    Object.keys(map).forEach(k=>{const c=pick(map[k]);if(c&&g.userData.mats[k])g.userData.mats[k].color.set(c)});
+  }).catch(()=>{});
+}
+(()=>{const b=document.getElementById('jump');b.addEventListener('pointerdown',e=>{ud=1;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel'].forEach(t=>b.addEventListener(t,()=>{ud=0}))})();
+// ---- modelos de projeto ----
+function applyTemplate(list){
+  resetScene();select(null);items.forEach(m=>scene.remove(m));items.length=0;
+  list.forEach(d=>make('block',d.c,d.p,null,d.s,nameFor(d.n),d.x));
+  refreshExp();baseline();hideHome();st.textContent='Modelo de projeto carregado.';
+}
+function templatesModal(){
+  const base=()=>[{n:'Chão',c:'#5a9a5a',p:[0,-0.2,0],s:[40,0.4,40]},{n:'Spawn',c:'#3aa655',p:[0,0.1,0],s:[4,0.2,4]}];
+  const obby=()=>{const o=base();for(let i=1;i<=8;i++)o.push({n:'Plataforma',c:i%2?'#d9534f':'#f0ad4e',p:[i*6,0.5+i*0.6,i%2?3:-3],s:[3,0.6,3]});return o};
+  const casa=()=>{const o=base();o.push({n:'Piso',c:'#b08a5a',p:[10,0.2,0],s:[10,0.4,10]},{n:'Parede',c:'#e8e2d6',p:[10,2.4,-4.8],s:[10,4,0.4]},{n:'Parede',c:'#e8e2d6',p:[10,2.4,4.8],s:[10,4,0.4]},{n:'Parede',c:'#e8e2d6',p:[5.2,2.4,0],s:[0.4,4,10]},{n:'Parede',c:'#e8e2d6',p:[14.8,2.4,0],s:[0.4,4,10]},{n:'Telhado',c:'#8c3b2f',p:[10,4.6,0],s:[11,0.4,11]});return o};
+  modal('Modelos de projeto',b=>b.appendChild(para('Começa um projeto novo já com peças prontas. Isso substitui a cena atual.')),[['Chão + Spawn',()=>applyTemplate(base())],['Obby (plataformas)',()=>applyTemplate(obby())],['Casa simples',()=>applyTemplate(casa())]]);
+}
+// ---- meus jogos do Roblox (públicos) ----
+function myGamesModal(){
+  modal('Meus jogos do Roblox',b=>{
+    if(!apiOK){b.appendChild(para('Precisa do servidor do DexStudio. Nesta versão ele fica desativado.'));return}
+    if(!me){b.appendChild(para('Conecte seu nome de usuário em Arquivo, Conta, para ver os jogos públicos da conta.'));return}
+    b.appendChild(para('Jogos PÚBLICOS de '+me.name+' no Roblox. O DexStudio não consegue abrir nem editar o conteúdo deles: os botões levam você ao Roblox.'));
+    const box=mk('div');box.style.cssText='display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto';box.textContent='Buscando...';b.appendChild(box);
+    fetch('/api/mygames').then(r=>r.json()).then(j=>{
+      box.textContent='';const L=j.games||[];
+      if(!L.length){box.textContent='Nenhum jogo público encontrado.';return}
+      L.forEach(g=>{
+        const row=mk('div');row.style.cssText='display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px';
+        const im=mk('img',{width:56,height:56,alt:''});im.src='/api/gicon/'+encodeURIComponent(g.id);im.style.cssText='border-radius:8px;flex:none;background:var(--btn)';
+        const t=mk('div');t.style.cssText='flex:1;min-width:0';
+        const n=mk('div');n.style.cssText='font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';n.textContent=g.name;
+        const s=mk('small');s.textContent=g.visits!=null?g.visits+' visitas':'';t.appendChild(n);t.appendChild(s);
+        const a1=mk('a');a1.textContent='Jogar';a1.href='https://www.roblox.com/games/'+encodeURIComponent(g.placeId);
+        const a2=mk('a');a2.textContent='Editar';a2.href='https://create.roblox.com/dashboard/creations/experiences/'+encodeURIComponent(g.id)+'/overview';
+        [a1,a2].forEach(a=>{a.target='_blank';a.rel='noopener';a.style.cssText='background:var(--btn);border:1px solid var(--line);border-radius:7px;padding:6px 8px;color:var(--fg);text-decoration:none;flex:none'});
+        [im,t,a1,a2].forEach(e=>row.appendChild(e));box.appendChild(row);
+      });
+    }).catch(()=>{box.textContent='Erro ao buscar.'});
+  });
+}
+applyWorld();
+
 let apiOK=false,me=null;
-try{fetch('/api/health').then(r=>r.json()).then(j=>{if(j&&j.ok){apiOK=true;return fetch('/api/me').then(r=>r.json()).then(u=>{if(u&&u.id)me=u;greet()})}}).catch(()=>{})}catch(e){}
+try{fetch('/api/health').then(r=>r.json()).then(j=>{if(j&&j.ok){apiOK=true;items.forEach(m=>{if(m.userData.k==='asset')startAsset(m)});return fetch('/api/me').then(r=>r.json()).then(u=>{if(u&&u.id)me=u;greet()})}}).catch(()=>{})}catch(e){}
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault()));
 document.addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
 
@@ -616,8 +781,8 @@ function redo(){if(playing||!redoS.length){st.textContent='Nada para refazer.';r
 ['addDef','tf','dup','del','addFolder','delFolder'].forEach(n=>{const f=window[n];window[n]=function(){const r=f.apply(this,arguments);commit();return r}});
 ['restore','resetScene'].forEach(n=>{const f=window[n];window[n]=function(){const r=f.apply(this,arguments);baseline();return r}});
 colIn.addEventListener('input',()=>{clearTimeout(ct);ct=setTimeout(commit,500)});
-function copyObj(){if(!sel){st.textContent='Selecione um objeto primeiro.';return}clip={k:sel.userData.k,n:sel.userData.name.replace(/\d+$/,''),f:sel.userData.folder||null,c:'#'+sel.material.color.getHexString(),p:sel.position.toArray(),r:[sel.rotation.x,sel.rotation.y,sel.rotation.z],s:sel.scale.toArray()};st.textContent='Copiado.'}
-function pasteObj(){if(!clip){st.textContent='Nada copiado.';return}const m=make(clip.k,clip.c,[clip.p[0]+1,clip.p[1],clip.p[2]+1],clip.r,clip.s,nameFor(clip.n));m.userData.folder=clip.f;select(m);popIn(m,clip.s);commit()}
+function copyObj(){if(!sel){st.textContent='Selecione um objeto primeiro.';return}clip={k:sel.userData.k,n:sel.userData.name.replace(/\d+$/,''),f:sel.userData.folder||null,c:'#'+sel.material.color.getHexString(),p:sel.position.toArray(),r:[sel.rotation.x,sel.rotation.y,sel.rotation.z],s:sel.scale.toArray(),x:Object.assign({},sel.userData.x)};st.textContent='Copiado.'}
+function pasteObj(){if(!clip){st.textContent='Nada copiado.';return}const m=make(clip.k,clip.c,[clip.p[0]+1,clip.p[1],clip.p[2]+1],clip.r,clip.s,nameFor(clip.n),Object.assign({},clip.x));m.userData.folder=clip.f;select(m);popIn(m,clip.s);commit()}
 function editItems(){return [['Desfazer',undo],['Refazer',redo],['Copiar',copyObj],['Colar',pasteObj],['Duplicar',dup],['Apagar',del],['Centralizar câmera',centerCam]]}
 
 function fname(){return (meta.nome||'DexStudio').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')||'DexStudio'}
@@ -645,6 +810,10 @@ function rbxXml(){
     const u=m.userData;
     if(u.k==='light'){const c=m.material.color;return '<Item class="PointLight" referent="'+R()+'"><Properties><string name="Name">PointLight</string><float name="Brightness">1</float><float name="Range">16</float><Color3 name="Color"><R>'+f(c.r)+'</R><G>'+f(c.g)+'</G><B>'+f(c.b)+'</B></Color3></Properties></Item>'}
     if(u.k==='text')return '<Item class="SurfaceGui" referent="'+R()+'"><Properties><string name="Name">SurfaceGui</string><token name="Face">5</token></Properties><Item class="TextLabel" referent="'+R()+'"><Properties><string name="Name">TextLabel</string><UDim2 name="Size"><XS>1</XS><XO>0</XO><YS>1</YS><YO>0</YO></UDim2><string name="Text">'+X(u.x.tx||'')+'</string><bool name="TextScaled">true</bool><float name="BackgroundTransparency">1</float><Color3 name="TextColor3"><R>1</R><G>1</G><B>1</B></Color3></Properties></Item></Item>';
+    if(u.k==='asset'&&u.x.aid){
+      const lua='-- DexStudio: carrega o modelo '+u.x.aid+' da Creator Store dentro do Roblox\nlocal id = '+u.x.aid+'\nlocal part = script.Parent\nlocal ok, container = pcall(function()\n\treturn game:GetService("InsertService"):LoadAsset(id)\nend)\nif not ok or not container then\n\twarn("DexStudio: nao foi possivel carregar o modelo " .. id)\n\treturn\nend\nlocal model = container:GetChildren()[1]\nif model then\n\tmodel.Parent = workspace\n\tif model:IsA("Model") then\n\t\tmodel:PivotTo(part.CFrame)\n\telseif model:IsA("BasePart") then\n\t\tmodel.CFrame = part.CFrame\n\tend\n\tpart.Transparency = 1\nend\ncontainer:Destroy()\n';
+      return '<Item class="Script" referent="'+R()+'"><Properties><string name="Name">CarregarModelo</string><ProtectedString name="Source"><![CDATA['+lua+']]></ProtectedString></Properties></Item>';
+    }
     return '';
   };
   const part=m=>{
@@ -657,41 +826,93 @@ function rbxXml(){
     if(u.name.indexOf('Spawn')===0)cls='SpawnLocation';if(k==='seat')cls='Seat';if(k==='truss')cls='TrussPart';
     const e=rm.elements,c=m.material.color,x=u.x;
     const col=((255<<24)|(Math.round(c.r*255)<<16)|(Math.round(c.g*255)<<8)|Math.round(c.b*255))>>>0;
-    return '<Item class="'+cls+'" referent="'+R()+'"><Properties><string name="Name">'+X(u.name)+'</string><bool name="Anchored">'+(x.an?'true':'false')+'</bool><bool name="CanCollide">'+(x.co?'true':'false')+'</bool><float name="Transparency">'+x.tr+'</float><token name="Material">'+MT[x.mat][2]+'</token><CoordinateFrame name="CFrame"><X>'+f(p.x)+'</X><Y>'+f(p.y)+'</Y><Z>'+f(p.z)+'</Z><R00>'+f(e[0])+'</R00><R01>'+f(e[4])+'</R01><R02>'+f(e[8])+'</R02><R10>'+f(e[1])+'</R10><R11>'+f(e[5])+'</R11><R12>'+f(e[9])+'</R12><R20>'+f(e[2])+'</R20><R21>'+f(e[6])+'</R21><R22>'+f(e[10])+'</R22></CoordinateFrame><Color3uint8 name="Color3uint8">'+col+'</Color3uint8><Vector3 name="size"><X>'+f(sz[0])+'</X><Y>'+f(sz[1])+'</Y><Z>'+f(sz[2])+'</Z></Vector3>'+(cls==='Part'?'<token name="shape">'+shape+'</token>':'')+'</Properties>'+kids(m)+scs(u.name)+'</Item>';
+    return '<Item class="'+cls+'" referent="'+R()+'"><Properties><string name="Name">'+X(u.name)+'</string><bool name="Anchored">'+(x.an?'true':'false')+'</bool><bool name="CanCollide">'+(x.co?'true':'false')+'</bool><bool name="Locked">'+(x.lk?'true':'false')+'</bool><float name="Transparency">'+x.tr+'</float><token name="Material">'+MT[x.mat][2]+'</token><CoordinateFrame name="CFrame"><X>'+f(p.x)+'</X><Y>'+f(p.y)+'</Y><Z>'+f(p.z)+'</Z><R00>'+f(e[0])+'</R00><R01>'+f(e[4])+'</R01><R02>'+f(e[8])+'</R02><R10>'+f(e[1])+'</R10><R11>'+f(e[5])+'</R11><R12>'+f(e[9])+'</R12><R20>'+f(e[2])+'</R20><R21>'+f(e[6])+'</R21><R22>'+f(e[10])+'</R22></CoordinateFrame><Color3uint8 name="Color3uint8">'+col+'</Color3uint8><Vector3 name="size"><X>'+f(sz[0])+'</X><Y>'+f(sz[1])+'</Y><Z>'+f(sz[2])+'</Z></Vector3>'+(cls==='Part'?'<token name="shape">'+shape+'</token>':'')+'</Properties>'+kids(m)+scs(u.name)+'</Item>';
   };
   const fold=folders.map(fd=>'<Item class="'+(fd.model?'Model':'Folder')+'" referent="'+R()+'"><Properties><string name="Name">'+X(fd.name)+'</string></Properties>'+scs(fd.name)+items.filter(m=>m.userData.folder===fd.id).map(part).join('')+'</Item>').join('');
   const rootParts=items.filter(m=>!m.userData.folder).map(part).join('');
   const loose=scripts.filter(s=>!s.target).map(scr).join('');
-  return '<?xml version="1.0" encoding="utf-8"?>\n<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">\n<Meta name="ExplicitAutoJoints">true</Meta>\n<Item class="Workspace" referent="'+R()+'"><Properties><string name="Name">Workspace</string></Properties>'+fold+rootParts+'</Item><Item class="ServerScriptService" referent="'+R()+'"><Properties><string name="Name">ServerScriptService</string></Properties>'+loose+'</Item>'+guiXml(R,X)+'\n</roblox>';
+  return '<?xml version="1.0" encoding="utf-8"?>\n<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">\n<Meta name="ExplicitAutoJoints">true</Meta>\n<Item class="Workspace" referent="'+R()+'"><Properties><string name="Name">Workspace</string><float name="Gravity">'+world.grav+'</float></Properties>'+fold+rootParts+'</Item><Item class="ServerScriptService" referent="'+R()+'"><Properties><string name="Name">ServerScriptService</string></Properties>'+loose+'</Item>'+worldXml(R)+guiXml(R,X)+'\n</roblox>';
 }
 function exportMenu(){
   modal('Exportar',b=>{
     b.appendChild(para('Projeto DexStudio (.json): serve para abrir de novo aqui, em Importar.'));
-    b.appendChild(para('Roblox (.rbxlx): leva partes, cores, pastas e scripts, dentro de um .zip. Descompacte e abra no Roblox Studio do computador. Cones viram blocos e rampas podem precisar ser giradas. Ainda não testei a abertura no Roblox Studio: se der erro, me conte.'));
+    b.appendChild(para('Roblox (.rbxlx): leva partes, cores, pastas e scripts, dentro de um .zip. Descompacte e abra no Roblox Studio do computador. Cones viram blocos e rampas podem precisar ser giradas. Modelos 3D importados viram blocos do mesmo tamanho (o Roblox exige enviar o modelo ao site deles). Marcadores da Creator Store viram um bloco com um script que tenta carregar o modelo dentro do Roblox (ainda não testei se funciona com todos os modelos). Ainda não testei a abertura no Roblox Studio: se der erro, me conte.'));
   },[['Projeto (.json)',()=>{saveFile(fname()+'.dex.json',JSON.stringify(snapshot()))}],['Roblox (.rbxlx)',()=>{saveFile(fname()+'.rbxlx',rbxXml())}],['Copiar texto',()=>{setTimeout(exportScene,0)}]]);
+}
+function fitModel(m,o){
+  const bx=new THREE.Box3().setFromObject(o),sz=bx.getSize(new THREE.Vector3()),c=bx.getCenter(new THREE.Vector3()),k=1/Math.max(sz.x,sz.y,sz.z,1e-6);
+  o.scale.multiplyScalar(k);o.position.copy(c.multiplyScalar(-k));
+  o.traverse(n=>{if(n.isMesh&&n.material){(Array.isArray(n.material)?n.material:[n.material]).forEach(q=>{q.side=THREE.DoubleSide})}});
+  m.add(o);m.userData.mc=o;m.material.visible=false;
+  if(m.userData.tp)m.userData.tp.visible=false;
+}
+function startAsset(m,tries){
+  const u=m.userData,id=u.x.aid;
+  if(!apiOK||!id||u.mc||(u.ld&&!tries))return;
+  u.ld=true;tries=tries||0;
+  const fail=()=>{st.textContent='Este modelo não tem visualização 3D disponível. Fica a foto dele na cena.'};
+  fetch('/api/model3d/'+id).then(r=>r.status===202?{pending:true}:(r.ok?r.json():Promise.reject(r.status))).then(man=>{
+    if(man.pending){if(tries<6)setTimeout(()=>startAsset(m,tries+1),2500);else st.textContent='O Roblox ainda está preparando o 3D deste modelo.';return}
+    if(!THREE.OBJLoader)throw 0;
+    const put=o=>{if(items.includes(m)){fitModel(m,o);st.textContent='Modelo 3D carregado.'}};
+    const objOnly=()=>new THREE.OBJLoader().load(man.obj,put,undefined,fail);
+    if(man.mtl&&THREE.MTLLoader){
+      const ml=new THREE.MTLLoader();ml.setResourcePath('/api/cdn/');
+      ml.load(man.mtl,mats=>{mats.preload();const ol=new THREE.OBJLoader();ol.setMaterials(mats);ol.load(man.obj,put,undefined,fail)},undefined,objOnly);
+    }else objOnly();
+  }).catch(fail);
+}
+function addAsset(id,name){
+  id=String(id||'').replace(/\D/g,'').slice(0,20);
+  if(!id){st.textContent='Modelo inválido.';return}
+  const rnd=()=>Math.round((Math.random()-.5)*4);
+  const nm=String(name||'').replace(/[^\w\- ]+/g,'').trim().slice(0,20).replace(/\s+/g,'_')||('Modelo'+id.slice(-4));
+  const m=make('asset','#19c3a0',[rnd(),1,rnd()],null,[2,2,2],nameFor('Loja_'+nm),{aid:id,tr:0.4,co:false});
+  popIn(m,[2,2,2]);select(m);commit();st.textContent='Modelo adicionado. Carregando o 3D...';
 }
 function storeModal(){
   modal('Creator Store',b=>{
-    if(!apiOK){b.appendChild(para('A busca na Creator Store precisa do servidor do DexStudio. Nesta versão publicada ela fica desativada.'));return}
-    const q=document.createElement('input');q.type='text';q.placeholder='Buscar modelos...';
-    const go=document.createElement('button');go.textContent='Buscar';
-    const out=document.createElement('div');out.style.cssText='display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto';
-    go.onclick=()=>{out.textContent='Buscando...';fetch('/api/toolbox?q='+encodeURIComponent(q.value)).then(r=>r.json()).then(j=>{
-      out.innerHTML='';const L=j.creatorStoreAssets||j.data||[];if(!L.length){out.textContent='Nada encontrado.';return}
-      L.forEach(a=>{a=a.asset||a;const id=a.id||a.assetId,r=document.createElement('div');r.style.cssText='display:flex;gap:8px;align-items:center';
-        const im=document.createElement('img');im.width=48;im.height=48;im.alt='';im.src='/api/thumb/'+encodeURIComponent(id);
-        const t=document.createElement('span');t.style.flex='1';t.textContent=(a.name||'Item')+' ('+id+')';
-        const cb=document.createElement('button');cb.textContent='Copiar ID';cb.onclick=()=>{try{navigator.clipboard.writeText(String(id))}catch(e){}st.textContent='ID copiado: '+id};
-        r.appendChild(im);r.appendChild(t);r.appendChild(cb);out.appendChild(r)});
-    }).catch(()=>{out.textContent='Erro ao buscar.'})};
-    [q,go,out].forEach(e=>b.appendChild(e));
+    if(!apiOK){b.appendChild(para('A Creator Store precisa do servidor do DexStudio (rota /api/toolbox). Nesta versão ela fica desativada. Abra o DexStudio pelo endereço do seu servidor.'));return}
+    const q=mk('input',{type:'text',placeholder:'Buscar na Creator Store (ex: house, tree, car)'});
+    const go=mk('button');go.textContent='Buscar';
+    const chips=mk('div');chips.style.cssText='display:flex;gap:6px;overflow-x:auto';
+    const out=mk('div');out.style.cssText='display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto';
+    const search=()=>{
+      out.textContent='Buscando...';
+      fetch('/api/toolbox?q='+encodeURIComponent(q.value.trim()||'house')).then(r=>r.json()).then(j=>{
+        out.innerHTML='';const L=j.creatorStoreAssets||j.data||[];
+        if(!L.length){out.textContent='Nada encontrado.';return}
+        L.forEach(a=>{
+          a=a.asset||a;const id=a.id||a.assetId,r=mk('div');
+          r.style.cssText='display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:5px';
+          const im=mk('img',{width:56,height:56,alt:''});im.src='/api/thumb/'+encodeURIComponent(id);im.style.cssText='border-radius:8px;flex:none;background:var(--btn)';
+          const t=mk('div');t.style.cssText='flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';t.textContent=a.name||'Modelo';
+          const ad=mk('button');ad.textContent='Adicionar';ad.className='on';ad.onclick=()=>{addAsset(id,a.name);mdEl.style.display='none'};
+          [im,t,ad].forEach(e=>r.appendChild(e));out.appendChild(r);
+        });
+      }).catch(()=>{out.textContent='Erro ao buscar na Creator Store.'});
+    };
+    [['Casa','house'],['Árvore','tree'],['Carro','car'],['Móveis','furniture'],['Cidade','city'],['Natureza','nature']].forEach(c=>{const b2=mk('button');b2.textContent=c[0];b2.style.flex='none';b2.onclick=()=>{q.value=c[1];search()};chips.appendChild(b2)});
+    go.onclick=search;q.onkeydown=e=>{if(e.key==='Enter')search()};
+    b.appendChild(para('Escolha um modelo e toque em Adicionar. O DexStudio tenta carregar o 3D dele na cena (nem todo modelo tem visualização 3D).'));
+    [q,go,chips,out].forEach(e=>b.appendChild(e));
+    search();
   });
 }
-function fileItems(){return [['Novo projeto',newProject],['Salvar',save],['Meus projetos',projectsModal],['Salvar como cópia',saveCopy],['Detalhes do jogo',publishModal],['Exportar...',exportMenu],['Importar...',importScene],['Creator Store',storeModal],['Instalar no celular',installModal],['Como usar',helpModal],['Conta',accountModal],['Sair do projeto',exitProject]]}
+function fileItems(){return [['Novo projeto',newProject],['Salvar',save],['Meus projetos',projectsModal],['Salvar como cópia',saveCopy],['Detalhes do jogo',publishModal],['Exportar...',exportMenu],['Importar...',importScene],['Creator Store',storeModal],['Meus jogos do Roblox',myGamesModal],['Modelos de projeto',templatesModal],['Mundo (hora, gravidade)',worldModal],['Instalar no celular',installModal],['Como usar',helpModal],['Conta',accountModal],['Sair do projeto',exitProject]]}
 greet();
 
 renderTb();
 select(make('block','#4da3ff',[0,0.5,0],null,null,nameFor('Bloco')));baseline();
+(function(){
+  const id=new URLSearchParams(location.search).get('play');
+  if(!id||!/^[A-Za-z0-9_-]{6,16}$/.test(id))return;
+  hideHome();
+  fetch('/api/game/'+id).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
+    restore(j);currentId=null;document.title=(j.meta&&j.meta.nome)?String(j.meta.nome).slice(0,40):'DexStudio';
+    document.body.classList.add('viewer');setTimeout(togglePlay,150);
+  }).catch(()=>{showHome();st.textContent='Jogo não encontrado.'});
+})();
 const joy=document.getElementById('joy'),knob=document.getElementById('knob');let jx=0,jy=0,jid=null,ud=0,lastT=0;
 function jmove(e){const r=joy.getBoundingClientRect(),R=r.width/2,m=R-10;let dx=e.clientX-(r.left+R),dy=e.clientY-(r.top+R);const d=Math.hypot(dx,dy);if(d>m){dx*=m/d;dy*=m/d}jx=dx/m;jy=dy/m;knob.style.transform='translate('+dx+'px,'+dy+'px)'}
 joy.addEventListener('pointerdown',e=>{jid=e.pointerId;joy.setPointerCapture(jid);jmove(e)});
@@ -706,12 +927,13 @@ function playStep(dt){
   const bs=items.filter(m=>m.userData.x.co).map(m=>new THREE.Box3().setFromObject(m)),s=Math.sin(th),c=Math.cos(th),fw=-jy;
   let dx=-s*fw+c*jx,dz=-c*fw-s*jx;const mag=Math.hypot(dx,dz);
   if(mag>1){dx/=mag;dz/=mag}
-  const sp=6*dt;
+  const sp=world.speed*0.32*dt;
   const nx=pv.x+dx*sp;if(!hitB(nx,pv.y,pv.z,bs))pv.x=nx;
   const nz=pv.z+dz*sp;if(!hitB(pv.x,pv.y,nz,bs))pv.z=nz;
   if(mag>0.05)pl.rotation.y=Math.atan2(dx,dz);
-  if(ud>0&&pv.g){pv.vy=9}
-  pv.g=false;pv.vy-=25*dt;let ny=pv.y+pv.vy*dt;
+  animChar(mag,dt);
+  if(ud>0&&pv.g){pv.vy=world.jump*0.32}
+  pv.g=false;pv.vy-=world.grav*0.32*dt;let ny=pv.y+pv.vy*dt;
   if(ny<=0){ny=0;if(pv.vy<0)pv.vy=0;pv.g=true}
   for(const b of bs){
     if(pv.x+PR>b.min.x&&pv.x-PR<b.max.x&&pv.z+PR>b.min.z&&pv.z-PR<b.max.z&&ny+PH>b.min.y&&ny<b.max.y){
@@ -727,11 +949,7 @@ function togglePlay(){
     closeEd();closeMenu();select(null);
     const sp=items.find(m=>m.userData.name.indexOf('Spawn')===0);
     if(sp){const b=new THREE.Box3().setFromObject(sp);pv={x:sp.position.x,y:b.max.y,z:sp.position.z,vy:0,g:true}}else pv={x:3,y:0,z:3,vy:0,g:true};
-    pl=new THREE.Group();
-    const body=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,1.1,16),new THREE.MeshStandardMaterial({color:0xffb347}));body.position.y=0.55;
-    const head=new THREE.Mesh(new THREE.SphereGeometry(0.28,16,12),new THREE.MeshStandardMaterial({color:0xffd9a0}));head.position.y=1.3;
-    pl.add(body);pl.add(head);scene.add(pl);
-    if(me){const av=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true}));av.scale.set(2,2,1);av.position.y=0.95;pl.add(av);new THREE.TextureLoader().load('/api/avatar/full',t=>{av.material.map=t;av.material.needsUpdate=true;body.visible=false;head.visible=false})}
+    pl=buildChar();scene.add(pl);if(me)loadAvatarColors(pl);
     playing=true;document.body.classList.add('playing');drawHud();bt.textContent='■ Parar';bt.classList.add('stop');
     st.textContent='Modo teste: o joystick anda e o botão ▲ pula. Os scripts ainda não são executados.';
   }else{
