@@ -339,6 +339,36 @@ const server = http.createServer(async (req, res) => {
       return res.end(fs.readFileSync(f));
     }
 
+    // ---- AnyBlock: jogos em destaque (escolhidos por você na variável ANYBLOCK_FEATURED) ----
+    if (p === '/api/featured') {
+      const ids = String(process.env.ANYBLOCK_FEATURED || '').split(',').map((x) => x.trim())
+        .filter((x) => /^[A-Za-z0-9_-]{6,16}$/.test(x)).slice(0, 12);
+      const games = [];
+      for (const id of ids) {
+        try {
+          const d = JSON.parse(fs.readFileSync(path.join(GAMES_DIR, id + '.json'), 'utf8'));
+          const m = d.meta || {};
+          const img = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(m.img || '') ? m.img : null;
+          games.push({
+            id,
+            nome: String(m.nome || 'Jogo sem nome').slice(0, 40),
+            desc: String(m.desc || '').slice(0, 200),
+            genero: String(m.genero || '').slice(0, 20),
+            img,
+          });
+        } catch (e) { /* o jogo sumiu (o servidor reiniciou): ignora */ }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ games }));
+    }
+
+    if (p === '/anyblock' || p === '/anyblock/') {
+      const f = path.join(__dirname, 'anyblock.html');
+      if (!fs.existsSync(f)) { res.writeHead(404); return res.end('anyblock.html não encontrado'); }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(fs.readFileSync(f));
+    }
+
     // ---- O app ----
     if (p === '/' || p === '/index.html') {
       const f = [path.join(__dirname, 'index.html'), path.join(__dirname, 'public', 'index.html')].find((x) => fs.existsSync(x));

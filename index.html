@@ -146,7 +146,7 @@ body.playing #ud,body.playing .fb[onclick^="centerCam"],body.playing .fb[onclick
 <div class="g2"><button onclick="tf(0,-1)">X −</button><button onclick="tf(0,1)">X +</button><button onclick="tf(1,-1)">Y −</button><button onclick="tf(1,1)">Y +</button><button onclick="tf(2,-1)">Z −</button><button onclick="tf(2,1)">Z +</button></div>
 <div class="g2"><button onclick="dup()">Duplicar</button><button class="del" onclick="del()">Apagar</button></div>
 </aside>
-<div id="home"><div class="lg"><img id="hl" alt="Logo DexStudio"></div><div class="bt"><h1>DexStudio <span class="beta">BETA 0.2</span></h1><p id="hello">Editor de jogos para celular</p><button class="on" onclick="hideHome()">Novo projeto</button><button onclick="projectsModal()">Meus projetos</button><button onclick="accountModal()">Conta</button><a href="https://create.roblox.com/docs" target="_blank" rel="noopener">Documentação do Roblox ↗</a><a href="https://create.roblox.com/store" target="_blank" rel="noopener">Creator Store ↗</a><button onclick="installModal()">Instalar no celular</button><button onclick="helpModal()">Como usar</button><small class="note">Projeto independente, não afiliado ao Roblox. Os jogos feitos aqui não rodam dentro do Roblox. Seus projetos ficam só neste aparelho: use Arquivo, Exportar cena, para guardar uma cópia.</small><small style="text-align:center">dexstudio.gg</small></div></div>
+<div id="home"><div class="lg"><img id="hl" alt="Logo DexStudio"></div><div class="bt"><h1>DexStudio <span class="beta">BETA 0.2</span></h1><p id="hello">Editor de jogos para celular</p><button class="on" onclick="hideHome()">Novo projeto</button><button onclick="projectsModal()">Meus projetos</button><button onclick="accountModal()">Conta</button><a href="https://create.roblox.com/docs" target="_blank" rel="noopener">Documentação do Roblox ↗</a><a href="https://create.roblox.com/store" target="_blank" rel="noopener">Creator Store ↗</a><button onclick="installModal()">Instalar no celular</button><button onclick="helpModal()">Como usar</button><a id="abl" href="/anyblock" style="display:none">AnyBlock ↗</a><small class="note">Projeto independente, não afiliado ao Roblox. Os jogos feitos aqui não rodam dentro do Roblox. Seus projetos ficam só neste aparelho: use Arquivo, Exportar cena, para guardar uma cópia.</small><small style="text-align:center">dexstudio.gg</small></div></div>
 <div id="md"><div class="box"><h3 id="mt"></h3><div id="mb" style="display:flex;flex-direction:column;gap:8px"></div><div class="bar" id="mbtn"></div></div></div>
 <div id="rot"><div style="font-size:42px">🔄</div>Gire o celular para o modo horizontal<br><small>O DexStudio funciona deitado.</small></div>
 <script>
@@ -759,7 +759,7 @@ function myGamesModal(){
 applyWorld();
 
 let apiOK=false,me=null;
-try{fetch('/api/health').then(r=>r.json()).then(j=>{if(j&&j.ok){apiOK=true;items.forEach(m=>{if(m.userData.k==='asset')startAsset(m)});return fetch('/api/me').then(r=>r.json()).then(u=>{if(u&&u.id)me=u;greet()})}}).catch(()=>{})}catch(e){}
+try{fetch('/api/health').then(r=>r.json()).then(j=>{if(j&&j.ok){apiOK=true;document.getElementById('abl').style.display='block';items.forEach(m=>{if(m.userData.k==='asset')startAsset(m)});return fetch('/api/me').then(r=>r.json()).then(u=>{if(u&&u.id)me=u;greet()})}}).catch(()=>{})}catch(e){}
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault()));
 document.addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
 
