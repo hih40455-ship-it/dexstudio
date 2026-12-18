@@ -244,6 +244,80 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ id: String(d.id), name: shown, guest: true }));
     }
 
+    // ---- Modelo 3D de um item da Creator Store (usa a visualização 3D do próprio Roblox) ----
+    if (p.startsWith('/api/model3d/')) {
+      const id = p.split('/')[3] || '';
+      if (!/^\d+$/.test(id)) { res.writeHead(400); return res.end(); }
+      if (limited(clientIp(req), 'model3d', 120)) return json(res, 429, { error: 'muitas buscas' });
+      const r = await fetch(`https://thumbnails.roblox.com/v1/assets-thumbnail-3d?assetId=${id}`);
+      const j = await r.json();
+      if (j.state === 'Pending' || j.state === 'InReview') return json(res, 202, { state: j.state });
+      let host = '';
+      try { host = new URL(j.imageUrl).hostname; } catch (e) { /* sem url */ }
+      if (!host.endsWith('.rbxcdn.com')) return json(res, 404, { error: 'sem visualização 3D' });
+      const man = await (await fetch(j.imageUrl)).json();
+      const ok = (x) => /^[a-f0-9]{32}$/i.test(String(x || ''));
+      if (!ok(man.obj)) return json(res, 404, { error: 'sem visualização 3D' });
+      return json(res, 200, { obj: '/api/cdn/' + man.obj, mtl: ok(man.mtl) ? '/api/cdn/' + man.mtl : null });
+    }
+
+    // ---- Arquivos do CDN do Roblox (só nomes de 32 letras/números; evita abrir qualquer endereço) ----
+    if (p.startsWith('/api/cdn/')) {
+      const hash = (p.split('/')[3] || '').replace(/\.[A-Za-z0-9]+$/, '');
+      if (!/^[a-f0-9]{32}$/i.test(hash)) { res.writeHead(400); return res.end(); }
+      let n = 31;
+      for (const ch of hash) n ^= ch.charCodeAt(0);
+      const first = n % 8;
+      const order = [first].concat([0, 1, 2, 3, 4, 5, 6, 7].filter((x) => x !== first));
+      for (const k of order) {
+        const r = await fetch(`https://t${k}.rbxcdn.com/${hash}`).catch(() => null);
+        if (r && r.ok) {
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (buf.length > 20 * 1024 * 1024) { res.writeHead(413); return res.end(); }
+          res.writeHead(200, {
+            'Content-Type': r.headers.get('content-type') || 'application/octet-stream',
+            'Cache-Control': 'public, max-age=86400',
+          });
+          return res.end(buf);
+        }
+      }
+      res.writeHead(404);
+      return res.end();
+    }
+
+    // ---- Cores do corpo do avatar (para o personagem 3D do Play) ----
+    if (p === '/api/avatar-info') {
+      const s = session(req);
+      if (!s) return json(res, 401, { error: 'conecte seu nome de usuário' });
+      if (limited(clientIp(req), 'avinfo', 120)) return json(res, 429, { error: 'muitas buscas' });
+      const r = await fetch(`https://avatar.roblox.com/v1/users/${encodeURIComponent(s.id)}/avatar`);
+      const j = await r.json();
+      return json(res, 200, { bodyColors: j.bodyColors || null, bodyColor3s: j.bodyColor3s || null });
+    }
+
+    // ---- Jogos públicos da conta (só lista; não dá acesso para editar) ----
+    if (p === '/api/mygames') {
+      const s = session(req);
+      if (!s) return json(res, 401, { error: 'conecte seu nome de usuário' });
+      if (limited(clientIp(req), 'mygames', 60)) return json(res, 429, { error: 'muitas buscas' });
+      const r = await fetch(`https://games.roblox.com/v2/users/${encodeURIComponent(s.id)}/games?limit=50&sortOrder=Desc`);
+      const j = await r.json();
+      const games = (j.data || []).map((g) => ({
+        id: String(g.id),
+        placeId: String((g.rootPlace && g.rootPlace.id) || ''),
+        name: String(g.name || 'Jogo').slice(0, 60),
+        visits: g.placeVisits != null ? g.placeVisits : null,
+      })).filter((g) => /^\d+$/.test(g.id) && /^\d+$/.test(g.placeId));
+      return json(res, 200, { games });
+    }
+
+    // ---- Ícone de um jogo ----
+    if (p.startsWith('/api/gicon/')) {
+      const id = p.split('/')[3] || '';
+      if (!/^\d+$/.test(id)) { res.writeHead(400); return res.end(); }
+      return await thumb(res, `https://thumbnails.roblox.com/v1/games/icons?universeIds=${id}&size=150x150&format=Png`);
+    }
+
     // ---- Publicar jogo (link sem lista pública) ----
     if (p === '/api/publish' && req.method === 'POST') {
       if (limited(clientIp(req), 'publish', 20)) return json(res, 429, { error: 'limite de publicações por hora atingido' });
